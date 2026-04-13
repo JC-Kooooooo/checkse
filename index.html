@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>PRS SE Image Check</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans:wght@300;400;500;700&family=Space+Mono&display=swap');
+
+:root {
+  --bg: #111214;
+  --surface: #1c1e22;
+  --surface2: #25282e;
+  --border: #333640;
+  --accent: #c8a96e;
+  --accent-glow: rgba(200,169,110,0.15);
+  --accent2: #7eb8c9;
+  --text: #eeeae3;
+  --text-dim: #7a7870;
+  --danger: #e06060;
+  --success: #6ec87e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Noto Sans', sans-serif;
+  touch-action: manipulation;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.97);
+}
+
+/* ════════════ SCREEN 1 — MAIN ════════════ */
+#screen-main { background: var(--bg); }
+
+.main-header {
+  padding: 24px 40px 0;
+  flex-shrink: 0;
+}
+.brand-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.brand-title {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 50px;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  line-height: 1;
+}
+.brand-sub {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding-bottom: 7px;
+}
+.db-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 5px 14px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 10px;
+  transition: all 0.3s;
+}
+.db-pill .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  flex-shrink: 0;
+  transition: all 0.3s;
+}
+.db-pill.loaded { border-color: rgba(110,200,126,0.35); }
+.db-pill.loaded .dot { background: var(--success); box-shadow: 0 0 6px var(--success); }
+.db-pill.loaded .pill-text { color: var(--success); }
+
+.hdr-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border) 15%, var(--border) 85%, transparent);
+  margin: 18px 40px 0;
+  flex-shrink: 0;
+}
+
+.main-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* LEFT — CAMERA */
+.camera-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 20px 24px 40px;
+  border-right: 1px solid var(--border);
+  gap: 14px;
+  min-height: 0;
+}
+.panel-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.camera-box {
+  flex: 1;
+  background: var(--surface);
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  overflow: hidden;
+  position: relative;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.3s;
+}
+.camera-box.scanning { border-color: var(--accent); }
+
+.camera-idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-dim);
+  padding: 20px;
+  text-align: center;
+}
+.idle-icon { font-size: 52px; opacity: 0.2; }
+.camera-idle p { font-size: 14px; line-height: 1.7; opacity: 0.5; }
+
+#reader { display: none; width: 100%; height: 100%; }
+#reader video { object-fit: cover !important; width: 100% !important; height: 100% !important; }
+
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+  z-index: 5;
+}
+.scan-overlay.show { display: block; }
+.corner {
+  position: absolute;
+  width: 32px; height: 32px;
+  border-color: var(--accent);
+  border-style: solid;
+  opacity: 0.9;
+}
+.corner.tl { top: 18px; left: 18px; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+.corner.tr { top: 18px; right: 18px; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+.corner.bl { bottom: 18px; left: 18px; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+.corner.br { bottom: 18px; right: 18px; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+.scan-line {
+  position: absolute;
+  left: 18px; right: 18px; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: scanmove 2s ease-in-out infinite;
+  top: 20%;
+}
+@keyframes scanmove { 0%,100%{top:20%} 50%{top:76%} }
+
+.cam-btn {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 17px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 16px;
+  font-family: 'Noto Sans', sans-serif;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.cam-btn:active { transform: scale(0.98); }
+.cam-btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-glow);
+}
+
+/* RIGHT — MANUAL + DB */
+.input-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 40px 24px 20px;
+  gap: 16px;
+}
+
+.manual-input {
+  width: 100%;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  color: var(--text);
+  font-size: 20px;
+  font-family: 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s;
+  caret-color: var(--accent);
+}
+.manual-input:focus {
+  border-color: var(--accent);
+  background: rgba(200,169,110,0.04);
+}
+.manual-input::placeholder {
+  font-family: 'Noto Sans', sans-serif;
+  font-size: 14px;
+  color: var(--text-dim);
+  letter-spacing: 0;
+}
+
+.search-btn {
+  width: 100%;
+  padding: 18px;
+  border-radius: 12px;
+  border: none;
+  background: var(--accent);
+  color: #111;
+  font-size: 17px;
+  font-weight: 700;
+  font-family: 'Noto Sans', sans-serif;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.15s;
+  letter-spacing: 0.04em;
+}
+.search-btn:active { transform: scale(0.98); opacity: 0.88; }
+
+.upload-zone {
+  flex: 1;
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.2s;
+  color: var(--text-dim);
+  min-height: 100px;
+  padding: 20px;
+  text-align: center;
+}
+.upload-zone:hover, .upload-zone.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+.upload-zone input[type=file] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer;
+}
+.uz-icon { font-size: 30px; opacity: 0.35; }
+.uz-title { font-size: 14px; font-weight: 600; }
+.uz-sub { font-size: 12px; opacity: 0.6; }
+.upload-zone.loaded {
+  border-style: solid;
+  border-color: rgba(110,200,126,0.4);
+  background: rgba(110,200,126,0.05);
+  color: var(--success);
+}
+.upload-zone.loaded .uz-icon { opacity: 1; }
+
+/* STATUS BAR */
+.status-bar {
+  height: 38px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 40px;
+  gap: 24px;
+  flex-shrink: 0;
+}
+.s-item {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.s-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--border); transition: all 0.3s; }
+.s-item.on .s-dot { background: var(--accent); box-shadow: 0 0 4px var(--accent); }
+.s-item.on { color: var(--text-dim); }
+
+
+/* ════════════ SCREEN 2 — RESULT ════════════ */
+#screen-result { background: var(--bg); }
+
+.result-header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 40px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.back-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 13px 24px;
+  color: var(--text-dim);
+  font-size: 16px;
+  font-family: 'Noto Sans', sans-serif;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.back-btn:active { transform: scale(0.97); }
+.back-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-glow);
+}
+
+.rh-info { flex: 1; }
+.rh-brand {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 20px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  line-height: 1;
+}
+.rh-barcode {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.result-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* IMAGE */
+.img-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  min-height: 0;
+}
+.img-frame {
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.img-frame img {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  padding: 14px;
+  display: none;
+}
+.img-state {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 12px; color: var(--text-dim); font-size: 14px;
+}
+.spinner {
+  width: 38px; height: 38px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.state-icon { font-size: 42px; opacity: 0.2; }
+
+/* INFO */
+.info-side {
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  padding: 36px 40px;
+  gap: 22px;
+  overflow-y: auto;
+}
+.i-block { display: flex; flex-direction: column; gap: 7px; }
+.i-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+.i-value {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+.i-value.mono {
+  font-family: 'Space Mono', monospace;
+  font-size: 15px;
+  color: var(--accent);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+.i-value.clr {
+  font-size: 22px;
+  display: flex; align-items: center; gap: 10px;
+}
+.clr-dot {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.1);
+  flex-shrink: 0;
+}
+.i-sep { height: 1px; background: var(--border); }
+
+/* NOT FOUND */
+.nf-body {
+  flex: 1;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  padding: 40px;
+  grid-column: 1 / -1;
+}
+.nf-body.show { display: flex; }
+.nf-num {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 120px;
+  color: var(--danger);
+  opacity: 0.2;
+  line-height: 1;
+}
+.nf-msg { font-size: 18px; color: var(--text-dim); }
+.nf-code-tag {
+  font-family: 'Space Mono', monospace;
+  font-size: 20px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 22px;
+  color: var(--text);
+}
+
+/* TOAST */
+.toast {
+  position: fixed;
+  bottom: 56px; left: 50%;
+  transform: translateX(-50%) translateY(24px);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 26px;
+  font-size: 14px;
+  color: var(--text);
+  opacity: 0;
+  transition: all 0.3s;
+  z-index: 999;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.success { border-color: rgba(110,200,126,0.5); color: var(--success); }
+.toast.error   { border-color: rgba(224,96,96,0.5); color: var(--danger); }
+</style>
+</head>
+<body>
+
+<!-- ══ SCREEN 1: MAIN ══ -->
+<div class="screen" id="screen-main">
+
+  <div class="main-header">
+    <div class="brand-line">
+      <div class="brand-title">PRS SE</div>
+      <div class="brand-sub">Image Check System</div>
+    </div>
+    <div class="db-pill" id="dbPill">
+      <div class="dot"></div>
+      <span class="pill-text">DB kosong — unggah file di sebelah kanan</span>
+    </div>
+  </div>
+
+  <div class="hdr-divider"></div>
+
+  <div class="main-body">
+
+    <!-- LEFT: CAMERA -->
+    <div class="camera-panel">
+      <div class="panel-label">Scan Kamera</div>
+
+      <div class="camera-box" id="cameraBox">
+        <div class="camera-idle" id="cameraIdle">
+          <div class="idle-icon">📷</div>
+          <p>Tekan tombol di bawah<br>untuk mengaktifkan kamera</p>
+        </div>
+        <div id="reader"></div>
+        <div class="scan-overlay" id="scanOverlay">
+          <div class="corner tl"></div>
+          <div class="corner tr"></div>
+          <div class="corner bl"></div>
+          <div class="corner br"></div>
+          <div class="scan-line"></div>
+        </div>
+      </div>
+
+      <button class="cam-btn" id="camBtn" onclick="toggleCamera()">
+        <span id="camIcon">📷</span>
+        <span id="camText">Mulai Scan Kamera</span>
+      </button>
+    </div>
+
+    <!-- RIGHT: MANUAL + UPLOAD -->
+    <div class="input-panel">
+      <div class="panel-label">Input Manual</div>
+      <input class="manual-input" id="manualInput"
+        type="text"
+        placeholder="Masukkan nomor barcode lalu cari"
+        autocomplete="off"
+        inputmode="text"
+        onkeydown="if(event.key==='Enter') submitManual()">
+      <button class="search-btn" onclick="submitManual()">Cari</button>
+
+      <div class="panel-label">File Database Produk</div>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls">
+        <div class="uz-icon" id="uzIcon">📁</div>
+        <div class="uz-title" id="uzTitle">Upload Excel / CSV</div>
+        <div class="uz-sub" id="uzSub">Klik atau seret file ke sini</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="status-bar">
+    <div class="s-item" id="sCamera"><div class="s-dot"></div><span id="sCameraText">Kamera siap</span></div>
+    <div class="s-item" id="sDB"><div class="s-dot"></div><span id="sDBText">DB belum dimuat</span></div>
+  </div>
+
+</div>
+
+<!-- ══ SCREEN 2: RESULT ══ -->
+<div class="screen hidden" id="screen-result">
+
+  <div class="result-header">
+    <button class="back-btn" onclick="goBack()">← Kembali</button>
+    <div class="rh-info">
+      <div class="rh-brand">PRS SE — Image Check</div>
+      <div class="rh-barcode" id="rhBarcode"></div>
+    </div>
+  </div>
+
+  <div class="result-body" id="resultBody">
+    <!-- IMAGE -->
+    <div class="img-side">
+      <div class="img-frame">
+        <div class="img-state" id="imgLoading">
+          <div class="spinner"></div>
+          <span>Memuat gambar...</span>
+        </div>
+        <div class="img-state" id="imgError" style="display:none;">
+          <div class="state-icon">🖼️</div>
+          <span>Gambar tidak dapat dimuat</span>
+          <span style="font-size:12px;margin-top:4px;">Periksa pengaturan berbagi Google Drive</span>
+        </div>
+        <img id="productImg" alt="" onload="onImgLoad()" onerror="onImgError()">
+      </div>
+    </div>
+
+    <!-- INFO -->
+    <div class="info-side" id="infoSide">
+      <div class="i-block">
+        <div class="i-label">Nama Produk</div>
+        <div class="i-value" id="rName">—</div>
+      </div>
+      <div class="i-sep"></div>
+      <div class="i-block">
+        <div class="i-label">Warna</div>
+        <div class="i-value clr" id="rColor">
+          <span class="clr-dot" id="rClrDot"></span>
+          <span id="rClrText">—</span>
+        </div>
+      </div>
+      <div class="i-sep"></div>
+      <div class="i-block">
+        <div class="i-label">Barcode</div>
+        <div class="i-value mono" id="rBarcode">—</div>
+      </div>
+    </div>
+
+    <!-- NOT FOUND (spans full grid) -->
+    <div class="nf-body" id="nfBody">
+      <div class="nf-num">404</div>
+      <div class="nf-msg">Barcode tidak ditemukan</div>
+      <div class="nf-code-tag" id="nfCode"></div>
+      <div style="font-size:13px;color:var(--text-dim)">Produk ini tidak terdaftar dalam database</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let productDB = {};
+let dbLoaded  = false;
+let qrScanner = null;
+let cameraOn  = false;
+let cooldown  = false;
+
+/* ── NAVIGATION ── */
+function showResult() {
+  document.getElementById('screen-main').classList.add('hidden');
+  document.getElementById('screen-result').classList.remove('hidden');
+}
+function goBack() {
+  document.getElementById('screen-result').classList.add('hidden');
+  document.getElementById('screen-main').classList.remove('hidden');
+  focusInput();
+}
+
+function focusInput() {
+  setTimeout(() => {
+    document.getElementById('manualInput').focus();
+  }, 100);
+}
+
+/* ── BARCODE EXTRACT ── */
+function extractBarcode(raw) {
+  return raw.split('|')[0].trim();
+}
+
+/* ── LOOKUP ── */
+function lookup(raw) {
+  const bc = extractBarcode(raw);
+  if (!bc) return;
+
+  document.getElementById('rhBarcode').textContent = bc;
+  const p = productDB[bc];
+
+  const resultBody = document.getElementById('resultBody');
+  const infoSide   = document.getElementById('infoSide');
+  const imgSide    = resultBody.querySelector('.img-side');
+  const nfBody     = document.getElementById('nfBody');
+
+  if (p) {
+    imgSide.style.display   = 'flex';
+    infoSide.style.display  = 'flex';
+    nfBody.classList.remove('show');
+    resultBody.style.gridTemplateColumns = '1fr 400px';
+
+    document.getElementById('rName').textContent    = p.name  || '—';
+    document.getElementById('rClrText').textContent = p.color || '—';
+    document.getElementById('rBarcode').textContent = bc;
+    document.getElementById('rClrDot').style.background = guessColor(p.color);
+
+    const img = document.getElementById('productImg');
+    img.style.display = 'none';
+    document.getElementById('imgLoading').style.display = 'flex';
+    document.getElementById('imgError').style.display   = 'none';
+
+    const url = convertDriveUrl(p.image);
+    if (url) { img.src = url; }
+    else {
+      document.getElementById('imgLoading').style.display = 'none';
+      document.getElementById('imgError').style.display   = 'flex';
+    }
+  } else {
+    imgSide.style.display  = 'none';
+    infoSide.style.display = 'none';
+    resultBody.style.gridTemplateColumns = '1fr';
+    nfBody.classList.add('show');
+    document.getElementById('nfCode').textContent = bc;
+  }
+
+  showResult();
+}
+
+/* ── MANUAL INPUT ── */
+function submitManual() {
+  const v = document.getElementById('manualInput').value.trim();
+  if (!v) { toast('Masukkan nomor barcode', 'error'); return; }
+  if (!dbLoaded) { toast('Upload file DB terlebih dahulu', 'error'); return; }
+  document.getElementById('manualInput').value = '';
+  lookup(v);
+}
+
+/* ── CAMERA ── */
+function toggleCamera() { cameraOn ? stopCamera() : startCamera(); }
+
+function startCamera() {
+  const box    = document.getElementById('cameraBox');
+  const reader = document.getElementById('reader');
+  const idle   = document.getElementById('cameraIdle');
+  const ov     = document.getElementById('scanOverlay');
+
+  reader.style.display = 'block';
+  idle.style.display   = 'none';
+
+  qrScanner = new Html5Qrcode('reader');
+  qrScanner.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: { width: 300, height: 150 }, aspectRatio: 1.6 },
+    (text) => {
+      if (cooldown) return;
+      if (!dbLoaded) { toast('Upload file DB terlebih dahulu', 'error'); return; }
+      cooldown = true;
+      lookup(text);
+      setTimeout(() => { cooldown = false; }, 2000);
+    },
+    () => {}
+  ).then(() => {
+    cameraOn = true;
+    box.classList.add('scanning');
+    ov.classList.add('show');
+    document.getElementById('camIcon').textContent = '⏹';
+    document.getElementById('camText').textContent = 'Matikan Kamera';
+    document.getElementById('camBtn').classList.add('on');
+    document.getElementById('sCamera').classList.add('on');
+    document.getElementById('sCameraText').textContent = 'Kamera aktif';
+  }).catch(err => {
+    reader.style.display = 'none';
+    idle.style.display   = 'flex';
+    toast('Error kamera: ' + err, 'error');
+  });
+}
+
+function stopCamera() {
+  if (!qrScanner) return;
+  qrScanner.stop().then(() => {
+    qrScanner = null;
+    cameraOn  = false;
+    document.getElementById('reader').style.display   = 'none';
+    document.getElementById('cameraIdle').style.display = 'flex';
+    document.getElementById('scanOverlay').classList.remove('show');
+    document.getElementById('cameraBox').classList.remove('scanning');
+    document.getElementById('camIcon').textContent = '📷';
+    document.getElementById('camText').textContent = 'Mulai Scan Kamera';
+    document.getElementById('camBtn').classList.remove('on');
+    document.getElementById('sCamera').classList.remove('on');
+    document.getElementById('sCameraText').textContent = 'Kamera siap';
+  });
+}
+
+/* ── IMAGE ── */
+function onImgLoad() {
+  document.getElementById('imgLoading').style.display = 'none';
+  document.getElementById('imgError').style.display   = 'none';
+  document.getElementById('productImg').style.display = 'block';
+}
+function onImgError() {
+  document.getElementById('imgLoading').style.display = 'none';
+  document.getElementById('productImg').style.display = 'none';
+  document.getElementById('imgError').style.display   = 'flex';
+}
+
+/* ── DRIVE URL ── */
+function convertDriveUrl(url) {
+  if (!url) return '';
+  url = url.trim();
+  const m1 = url.match(/\/file\/d\/([^/]+)/);
+  if (m1) return `https://drive.google.com/thumbnail?id=${m1[1]}&sz=w1200`;
+  const m2 = url.match(/[?&]id=([^&]+)/);
+  if (m2) return `https://drive.google.com/thumbnail?id=${m2[1]}&sz=w1200`;
+  return url;
+}
+
+/* ── COLOR HINT ── */
+function guessColor(s) {
+  if (!s) return 'var(--border)';
+  const c = s.toLowerCase();
+  const m = {
+    '블랙':'#2a2a2a','검정':'#2a2a2a','black':'#2a2a2a','hitam':'#2a2a2a',
+    '화이트':'#eeeeee','흰':'#eeeeee','white':'#eeeeee','putih':'#eeeeee',
+    '레드':'#c84444','빨강':'#c84444','red':'#c84444','merah':'#c84444',
+    '블루':'#4488cc','파랑':'#4488cc','blue':'#4488cc','biru':'#4488cc',
+    '그린':'#44aa66','초록':'#44aa66','green':'#44aa66','hijau':'#44aa66',
+    '옐로우':'#ccaa33','노랑':'#ccaa33','yellow':'#ccaa33','kuning':'#ccaa33',
+    '브라운':'#8b5e3c','갈색':'#8b5e3c','brown':'#8b5e3c','coklat':'#8b5e3c',
+    '그레이':'#888888','회색':'#888888','gray':'#888888','grey':'#888888','abu':'#888888',
+    '핑크':'#cc6090','pink':'#cc6090',
+    '오렌지':'#cc7040','orange':'#cc7040',
+    '퍼플':'#8866cc','보라':'#8866cc','purple':'#8866cc','ungu':'#8866cc',
+  };
+  for (const [k,v] of Object.entries(m)) { if (c.includes(k)) return v; }
+  return 'var(--accent)';
+}
+
+/* ── FILE UPLOAD ── */
+const uploadZone = document.getElementById('uploadZone');
+const fileInput  = document.getElementById('fileInput');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+function handleFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'csv') {
+    Papa.parse(file, { header:true, skipEmptyLines:true,
+      complete: r => loadDB(r.data, file.name),
+      error: () => toast('Gagal membaca CSV', 'error') });
+  } else if (['xlsx','xls'].includes(ext)) {
+    if (window.XLSX) { readXLSX(file); }
+    else { toast('Loader belum siap, coba lagi sebentar', 'error'); }
+  } else {
+    toast('Format file tidak didukung (.csv / .xlsx)', 'error');
+  }
+}
+function readXLSX(file) {
+  const fr = new FileReader();
+  fr.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, {type:'array'});
+      loadDB(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:''}), file.name);
+    } catch { toast('Gagal membaca file Excel', 'error'); }
+  };
+  fr.readAsArrayBuffer(file);
+}
+
+function loadDB(rows, fileName) {
+  productDB = {}; let count = 0;
+  rows.forEach(row => {
+    const n = {};
+    Object.keys(row).forEach(k => { n[k.toLowerCase().trim()] = row[k]; });
+    const bc = String(n['barcode']||n['바코드']||'').trim();
+    if (!bc) return;
+    productDB[bc] = {
+      name:  n['name'] ||n['제품명']||'',
+      color: n['color']||n['색상'] ||'',
+      image: n['image']||n['사진'] ||n['사진링크']||n['이미지']||''
+    };
+    count++;
+  });
+  if (!count) { toast('Data tidak ditemukan — periksa nama kolom (barcode/name/color/image)', 'error'); return; }
+
+  dbLoaded = true;
+
+  const pill = document.getElementById('dbPill');
+  pill.classList.add('loaded');
+  pill.querySelector('.pill-text').textContent = `${count} produk dimuat — ${fileName}`;
+
+  uploadZone.classList.add('loaded');
+  document.getElementById('uzIcon').textContent  = '✅';
+  document.getElementById('uzTitle').textContent = fileName;
+  document.getElementById('uzSub').textContent   = `${count} produk berhasil dimuat`;
+
+  document.getElementById('sDB').classList.add('on');
+  document.getElementById('sDBText').textContent = `DB ${count} produk`;
+
+  toast(`${count} produk berhasil dimuat`, 'success');
+}
+
+/* ── TOAST ── */
+function toast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type ? ' '+type : '');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => { t.className = 'toast'; }, 3000);
+}
+
+/* ── INIT ── */
+window.onload = () => {
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  document.head.appendChild(s);
+
+  // 페이지 로드 시 자동 포커스
+  focusInput();
+
+  // 입력창 외부 클릭해도 포커스 복귀 (메인 화면에 있을 때만)
+  document.addEventListener('click', (e) => {
+    const mainScreen = document.getElementById('screen-main');
+    const input = document.getElementById('manualInput');
+    if (!mainScreen.classList.contains('hidden') && e.target !== input) {
+      focusInput();
+    }
+  });
+};
+</script>
+</body>
+</html>
